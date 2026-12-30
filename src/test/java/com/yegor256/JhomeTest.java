@@ -6,10 +6,12 @@ package com.yegor256;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Properties;
 import java.util.stream.Collectors;
@@ -213,12 +215,42 @@ final class JhomeTest {
         );
     }
 
+    @Test
+    void preservesDefaultHomeAfterSimulation(final @TempDir Path temp) throws Exception {
+        final Path expected = Paths.get(System.getProperty("java.home"));
+        final Path simulated = Files.createDirectory(temp.resolve("jdk"));
+        try (
+            URLClassLoader loader = new URLClassLoader(
+                new URL[]{
+                    Jhome.class.getProtectionDomain().getCodeSource().getLocation(),
+                    JhomeTest.class.getProtectionDomain().getCodeSource().getLocation(),
+                }, null
+            )
+        ) {
+            final Class<?> tests = loader.loadClass(JhomeTest.class.getName());
+            final Method method = tests.getDeclaredMethod("defaultHome", Path.class, String.class);
+            method.setAccessible(true);
+            final Object example = method.invoke(null, simulated, System.getProperty("os.name"));
+            final Class<?> type = loader.loadClass(Jhome.class.getName());
+            final Method path = type.getMethod("path", String[].class);
+            MatcherAssert.assertThat(
+                "Only the simulated wrapper should point to the temporary directory",
+                Arrays.asList(
+                    path.invoke(example, (Object) new String[0]),
+                    path.invoke(type.getConstructor().newInstance(), (Object) new String[0])
+                ),
+                Matchers.contains(simulated, expected)
+            );
+        }
+    }
+
     private static Jhome defaultHome(final Path home, final String system) throws Exception {
         final Properties previous = System.getProperties();
         final Properties modified = new Properties();
         modified.putAll(previous);
         modified.setProperty("java.home", home.toString());
         modified.setProperty("os.name", system);
+        final Path resolved;
         try (
             URLClassLoader loader = new URLClassLoader(
                 new URL[]{Jhome.class.getProtectionDomain().getCodeSource().getLocation()}, null
@@ -226,12 +258,11 @@ final class JhomeTest {
         ) {
             System.setProperties(modified);
             final Class<?> type = loader.loadClass(Jhome.class.getName());
-            return new Jhome(
-                (Path) type.getMethod("path", String[].class)
-                    .invoke(type.getConstructor().newInstance(), (Object) new String[0])
-            );
+            resolved = (Path) type.getMethod("path", String[].class)
+                .invoke(type.getConstructor().newInstance(), (Object) new String[0]);
         } finally {
             System.setProperties(previous);
         }
+        return new Jhome(resolved);
     }
 }
