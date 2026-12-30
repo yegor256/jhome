@@ -17,19 +17,38 @@ import java.util.Properties;
 public final class HomeSimulation {
 
     /**
+     * Home directory to simulate.
+     */
+    private final Path folder;
+
+    /**
+     * Operating system to simulate.
+     */
+    private final String system;
+
+    /**
+     * Ctor.
+     *
+     * @param folder Home directory to simulate
+     * @param system Operating system to simulate
+     */
+    public HomeSimulation(final Path folder, final String system) {
+        this.folder = folder;
+        this.system = system;
+    }
+
+    /**
      * Resolve a default home with temporary system properties.
      *
-     * @param home Home directory to simulate
-     * @param system Operating system to simulate
      * @return Wrapper for the resolved home
      * @throws Exception If the simulated class cannot be loaded or invoked
      */
-    public Jhome home(final Path home, final String system) throws Exception {
+    public Jhome home() throws Exception {
         final Properties previous = System.getProperties();
         final Properties modified = new Properties();
         modified.putAll(previous);
-        modified.setProperty("java.home", home.toString());
-        modified.setProperty("os.name", system);
+        modified.setProperty("java.home", this.folder.toString());
+        modified.setProperty("os.name", this.system);
         final Path resolved;
         try (
             URLClassLoader loader = new URLClassLoader(
