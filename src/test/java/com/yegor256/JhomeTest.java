@@ -13,7 +13,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
-import java.util.Properties;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.hamcrest.MatcherAssert;
@@ -176,7 +175,7 @@ final class JhomeTest {
         final Path tools = Files.write(
             Files.createDirectory(temp.resolve("lib")).resolve("tools.jar"), new byte[0]
         );
-        final Jhome home = JhomeTest.defaultHome(runtime, system);
+        final Jhome home = HomeSimulation.home(runtime, system);
         MatcherAssert.assertThat(
             "Bundled JRE should resolve compiler and tools inside its JDK",
             Arrays.asList(home.path(), home.path("bin", compiler), home.path("lib/tools.jar")),
@@ -190,7 +189,7 @@ final class JhomeTest {
         throws Exception {
         final Path runtime = Files.createDirectory(temp.resolve("jre"));
         Files.write(Files.createDirectory(temp.resolve("bin")).resolve(other), new byte[0]);
-        final Jhome home = JhomeTest.defaultHome(runtime, system);
+        final Jhome home = HomeSimulation.home(runtime, system);
         MatcherAssert.assertThat(
             "A JRE without a matching parent compiler should remain the home",
             Arrays.asList(home.path(), home.javacExists()),
@@ -207,7 +206,7 @@ final class JhomeTest {
         final Path binary = Files.write(
             Files.createDirectory(current.resolve("bin")).resolve(compiler), new byte[0]
         );
-        final Jhome home = JhomeTest.defaultHome(current, system);
+        final Jhome home = HomeSimulation.home(current, system);
         MatcherAssert.assertThat(
             "Modern JDK home and compiler should stay unchanged",
             Arrays.asList(home.path(), home.path("bin", compiler)),
@@ -223,13 +222,12 @@ final class JhomeTest {
             URLClassLoader loader = new URLClassLoader(
                 new URL[]{
                     Jhome.class.getProtectionDomain().getCodeSource().getLocation(),
-                    JhomeTest.class.getProtectionDomain().getCodeSource().getLocation(),
+                    HomeSimulation.class.getProtectionDomain().getCodeSource().getLocation(),
                 }, null
             )
         ) {
-            final Class<?> tests = loader.loadClass(JhomeTest.class.getName());
-            final Method method = tests.getDeclaredMethod("defaultHome", Path.class, String.class);
-            method.setAccessible(true);
+            final Class<?> tests = loader.loadClass(HomeSimulation.class.getName());
+            final Method method = tests.getMethod("home", Path.class, String.class);
             final Object example = method.invoke(null, simulated, System.getProperty("os.name"));
             final Class<?> type = loader.loadClass(Jhome.class.getName());
             final Method path = type.getMethod("path", String[].class);
@@ -242,27 +240,5 @@ final class JhomeTest {
                 Matchers.contains(simulated, expected)
             );
         }
-    }
-
-    private static Jhome defaultHome(final Path home, final String system) throws Exception {
-        final Properties previous = System.getProperties();
-        final Properties modified = new Properties();
-        modified.putAll(previous);
-        modified.setProperty("java.home", home.toString());
-        modified.setProperty("os.name", system);
-        final Path resolved;
-        try (
-            URLClassLoader loader = new URLClassLoader(
-                new URL[]{Jhome.class.getProtectionDomain().getCodeSource().getLocation()}, null
-            )
-        ) {
-            System.setProperties(modified);
-            final Class<?> type = loader.loadClass(Jhome.class.getName());
-            resolved = (Path) type.getMethod("path", String[].class)
-                .invoke(type.getConstructor().newInstance(), (Object) new String[0]);
-        } finally {
-            System.setProperties(previous);
-        }
-        return new Jhome(resolved);
     }
 }
