@@ -175,7 +175,7 @@ final class JhomeTest {
         final Path tools = Files.write(
             Files.createDirectory(temp.resolve("lib")).resolve("tools.jar"), new byte[0]
         );
-        final Jhome home = HomeSimulation.home(runtime, system);
+        final Jhome home = new HomeSimulation().home(runtime, system);
         MatcherAssert.assertThat(
             "Bundled JRE should resolve compiler and tools inside its JDK",
             Arrays.asList(home.path(), home.path("bin", compiler), home.path("lib/tools.jar")),
@@ -189,7 +189,7 @@ final class JhomeTest {
         throws Exception {
         final Path runtime = Files.createDirectory(temp.resolve("jre"));
         Files.write(Files.createDirectory(temp.resolve("bin")).resolve(other), new byte[0]);
-        final Jhome home = HomeSimulation.home(runtime, system);
+        final Jhome home = new HomeSimulation().home(runtime, system);
         MatcherAssert.assertThat(
             "A JRE without a matching parent compiler should remain the home",
             Arrays.asList(home.path(), home.javacExists()),
@@ -206,7 +206,7 @@ final class JhomeTest {
         final Path binary = Files.write(
             Files.createDirectory(current.resolve("bin")).resolve(compiler), new byte[0]
         );
-        final Jhome home = HomeSimulation.home(current, system);
+        final Jhome home = new HomeSimulation().home(current, system);
         MatcherAssert.assertThat(
             "Modern JDK home and compiler should stay unchanged",
             Arrays.asList(home.path(), home.path("bin", compiler)),
@@ -228,7 +228,9 @@ final class JhomeTest {
         ) {
             final Class<?> tests = loader.loadClass(HomeSimulation.class.getName());
             final Method method = tests.getMethod("home", Path.class, String.class);
-            final Object example = method.invoke(null, simulated, System.getProperty("os.name"));
+            final Object example = method.invoke(
+                tests.getConstructor().newInstance(), simulated, System.getProperty("os.name")
+            );
             final Class<?> type = loader.loadClass(Jhome.class.getName());
             final Method path = type.getMethod("path", String[].class);
             MatcherAssert.assertThat(

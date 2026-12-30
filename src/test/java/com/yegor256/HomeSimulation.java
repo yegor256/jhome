@@ -16,17 +16,15 @@ import java.util.Properties;
  */
 public final class HomeSimulation {
 
-    private HomeSimulation() {
-    }
-
     /**
      * Resolve a default home with temporary system properties.
+     *
      * @param home Home directory to simulate
      * @param system Operating system to simulate
      * @return Wrapper for the resolved home
      * @throws Exception If the simulated class cannot be loaded or invoked
      */
-    public static Jhome home(final Path home, final String system) throws Exception {
+    public Jhome home(final Path home, final String system) throws Exception {
         final Properties previous = System.getProperties();
         final Properties modified = new Properties();
         modified.putAll(previous);
