@@ -6,12 +6,13 @@ package com.yegor256;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
-import java.util.Properties;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.hamcrest.MatcherAssert;
@@ -174,7 +175,7 @@ final class JhomeTest {
         final Path tools = Files.write(
             Files.createDirectory(temp.resolve("lib")).resolve("tools.jar"), new byte[0]
         );
-        final Jhome home = JhomeTest.defaultHome(runtime, system);
+        final Jhome home = new HomeSimulation(runtime, system).home();
         MatcherAssert.assertThat(
             "Bundled JRE should resolve compiler and tools inside its JDK",
             Arrays.asList(home.path(), home.path("bin", compiler), home.path("lib/tools.jar")),
@@ -188,7 +189,7 @@ final class JhomeTest {
         throws Exception {
         final Path runtime = Files.createDirectory(temp.resolve("jre"));
         Files.write(Files.createDirectory(temp.resolve("bin")).resolve(other), new byte[0]);
-        final Jhome home = JhomeTest.defaultHome(runtime, system);
+        final Jhome home = new HomeSimulation(runtime, system).home();
         MatcherAssert.assertThat(
             "A JRE without a matching parent compiler should remain the home",
             Arrays.asList(home.path(), home.javacExists()),
@@ -205,7 +206,7 @@ final class JhomeTest {
         final Path binary = Files.write(
             Files.createDirectory(current.resolve("bin")).resolve(compiler), new byte[0]
         );
-        final Jhome home = JhomeTest.defaultHome(current, system);
+        final Jhome home = new HomeSimulation(current, system).home();
         MatcherAssert.assertThat(
             "Modern JDK home and compiler should stay unchanged",
             Arrays.asList(home.path(), home.path("bin", compiler)),
@@ -213,25 +214,35 @@ final class JhomeTest {
         );
     }
 
-    private static Jhome defaultHome(final Path home, final String system) throws Exception {
-        final Properties previous = System.getProperties();
-        final Properties modified = new Properties();
-        modified.putAll(previous);
-        modified.setProperty("java.home", home.toString());
-        modified.setProperty("os.name", system);
+    @Test
+    void preservesDefaultHomeAfterSimulation(final @TempDir Path temp) throws Exception {
+        final Path expected = Paths.get(System.getProperty("java.home"));
+        final Path simulated = Files.createDirectory(temp.resolve("jdk"));
         try (
             URLClassLoader loader = new URLClassLoader(
-                new URL[]{Jhome.class.getProtectionDomain().getCodeSource().getLocation()}, null
+                new URL[]{
+                    Jhome.class.getProtectionDomain().getCodeSource().getLocation(),
+                    HomeSimulation.class.getProtectionDomain().getCodeSource().getLocation(),
+                }, null
             )
         ) {
-            System.setProperties(modified);
-            final Class<?> type = loader.loadClass(Jhome.class.getName());
-            return new Jhome(
-                (Path) type.getMethod("path", String[].class)
-                    .invoke(type.getConstructor().newInstance(), (Object) new String[0])
+            final Class<?> tests = loader.loadClass(HomeSimulation.class.getName());
+            final Method method = tests.getMethod("home");
+            final Object example = method.invoke(
+                tests.getConstructor(Path.class, String.class).newInstance(
+                    simulated, System.getProperty("os.name")
+                )
             );
-        } finally {
-            System.setProperties(previous);
+            final Class<?> type = loader.loadClass(Jhome.class.getName());
+            final Method path = type.getMethod("path", String[].class);
+            MatcherAssert.assertThat(
+                "Only the simulated wrapper should point to the temporary directory",
+                Arrays.asList(
+                    path.invoke(example, (Object) new String[0]),
+                    path.invoke(type.getConstructor().newInstance(), (Object) new String[0])
+                ),
+                Matchers.contains(simulated, expected)
+            );
         }
     }
 }
